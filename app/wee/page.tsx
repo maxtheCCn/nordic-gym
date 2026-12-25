@@ -91,8 +91,12 @@ function WeeHome() {
   return (
     <div className="pb-4">
       <header className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-widest text-brand">
-          Admin
+        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-warn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          Bara för admin
         </p>
         <h1 className="text-2xl font-bold tracking-tight">{WEE.name}</h1>
         <p className="text-sm text-muted">{WEE.address}</p>
@@ -236,6 +240,22 @@ function WeeHome() {
           </LinkButton>
         </>
       )}
+
+      {/* Tillbaka till den vanliga appen, med samma knapp som ledde hit. */}
+      <Link
+        href="/"
+        className="mt-8 flex items-center gap-4 rounded-2xl border-2 border-dashed border-warn/60 bg-warn/10 px-5 py-4 active:bg-warn/20"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-extrabold leading-tight text-warn">
+            Switch to Nordic Wellness
+          </span>
+          <span className="mt-0.5 block text-sm text-muted">Tillbaka till vanliga appen</span>
+        </span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-warn" aria-hidden="true">
+          <path d="M7 7h10l-3-3M17 17H7l3 3" />
+        </svg>
+      </Link>
     </div>
   );
 }

@@ -126,29 +126,8 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Wee i Sigtuna har egna maskiner och syns bara för admin. */}
-      {admin && (
-        <Link
-          href="/wee"
-          className="card mt-5 flex items-center justify-between gap-3 px-4 py-4 active:bg-surface-2"
-        >
-          <span className="min-w-0">
-            <span className="block text-xs font-semibold uppercase tracking-widest text-brand">
-              Admin
-            </span>
-            <span className="mt-0.5 block text-lg font-bold leading-tight">
-              {WEE.name}
-            </span>
-            <span className="block text-sm text-muted">{WEE.address}</span>
-          </span>
-          <span className="shrink-0 text-xl text-muted" aria-hidden="true">
-            ›
-          </span>
-        </Link>
-      )}
-
       {/* Två jämnstora genvägar, utanför själva träningsresan. */}
-      <div className={`${admin ? "mt-2" : "mt-5"} grid grid-cols-2 gap-2`}>
+      <div className="mt-5 grid grid-cols-2 gap-2">
         <Link
           href="/supplements"
           className="card flex flex-col items-center gap-1.5 px-3 py-4 font-semibold active:bg-surface-2"
@@ -170,6 +149,40 @@ export default function HomePage() {
           Inställningar
         </Link>
       </div>
+
+      {/*
+        Växla till Wee i Sigtuna. Ligger sist, under genvägarna, och renderas
+        bara för administratören — för alla andra finns knappen inte alls.
+        Streckad gul ram och låset gör att den inte går att ta för en vanlig
+        del av appen.
+      */}
+      {admin && (
+        <section className="mt-8" aria-label="Bara för admin">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-warn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            Bara för admin
+          </p>
+          <Link
+            href="/wee"
+            className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-warn/60 bg-warn/10 px-5 py-4 active:bg-warn/20"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-xl font-extrabold leading-tight text-warn">
+                Switch to {WEE.name}
+              </span>
+              <span className="mt-0.5 block text-sm text-muted">
+                {WEE.address} · syns bara för dig
+              </span>
+            </span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-warn" aria-hidden="true">
+              <path d="M7 7h10l-3-3M17 17H7l3 3" />
+            </svg>
+          </Link>
+        </section>
+      )}
     </div>
   );
 }

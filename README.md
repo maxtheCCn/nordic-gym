@@ -45,7 +45,9 @@ träningsrapport*. Välj period, kopiera texten, klistra in hos din AI.
 
 Under **/wee** finns en egen del för gymmet Wee på Storagatan i Sigtuna. Den
 syns bara för den som står i `admins`-tabellen i Supabase (svaret sparas i
-telefonen, så sidan går att öppna utan täckning). Kortet ligger på startsidan.
+telefonen, så sidan går att öppna utan täckning). Knappen **Switch to Wee**
+ligger längst ner på startsidan, under Tillskott och Inställningar, och finns
+inte alls för andra konton.
 
 Wee:s maskiner hålls helt isär från det vanliga gymmet:
 
