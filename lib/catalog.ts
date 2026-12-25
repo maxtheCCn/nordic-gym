@@ -1,6 +1,7 @@
 "use client";
 
-import { currentGym, listMachines, saveMachine } from "./db";
+import { currentGym, knownQrKeys, listMachines, saveMachine } from "./db";
+import { inMainGym } from "./gyms";
 import { supabase } from "./supabase";
 import type { Machine, MachineType, Metric, MuscleGroup } from "./types";
 
@@ -37,15 +38,19 @@ export async function fetchCatalog(): Promise<SharedMachine[]> {
  *
  * Maskiner man redan har rörs inte — varken namn, inställningar eller
  * historik. Det som saknas läggs till, matchat på QR-nyckeln, så att en maskin
- * man själv skannat inte får en dubblett från katalogen.
+ * man själv skannat inte får en dubblett från katalogen. En maskin man tagit
+ * bort läggs inte tillbaka.
+ *
+ * Katalogen hör till det vanliga gymmet. Namnen jämförs bara mot det, så att
+ * en maskin med samma namn på Wee inte hindrar att den kommer med.
  */
 export async function pullCatalog(): Promise<number> {
   const shared = await fetchCatalog();
   if (shared.length === 0) return 0;
 
-  const mine = await listMachines();
+  const mine = (await listMachines()).filter(inMainGym);
   const gym = await currentGym();
-  const keys = new Set(mine.map((m) => m.qrKey));
+  const keys = await knownQrKeys();
   const names = new Set(mine.map((m) => m.name.trim().toLowerCase()));
 
   let added = 0;
@@ -84,7 +89,8 @@ export async function publishMachines(machines: Machine[]): Promise<number> {
   const client = supabase();
   if (!client) throw new Error("Inte inloggad.");
 
-  const rows = machines.map((m) => ({
+  // Maskiner på separata gym som Wee delas aldrig — de är bara för admin.
+  const rows = machines.filter(inMainGym).map((m) => ({
     id: m.qrKey,
     qr_key: m.qrKey,
     qr_raw: m.qrRaw || null,

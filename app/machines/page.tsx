@@ -10,6 +10,7 @@ import {
   TextInput,
 } from "@/components/ui";
 import { formatNumber, relativeDay } from "@/lib/format";
+import { inMainGym } from "@/lib/gyms";
 import { lastSetFor, setWeight } from "@/lib/stats";
 import { useData } from "@/lib/useData";
 import type { Machine } from "@/lib/types";
@@ -25,6 +26,8 @@ import type { Machine } from "@/lib/types";
 export default function MachinesPage() {
   const { data, loading, error } = useData();
   const [query, setQuery] = useState("");
+  // Wee:s maskiner har en egen lista på Wee-sidan och blandas inte in här.
+  const machines = useMemo(() => data.machines.filter(inMainGym), [data.machines]);
 
   const lastUsed = useMemo(() => {
     const map = new Map<string, number>();
@@ -38,7 +41,7 @@ export default function MachinesPage() {
   /** Muskelgrupp först, senast använda överst inom gruppen. */
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matching = data.machines.filter(
+    const matching = machines.filter(
       (m) =>
         !q ||
         m.name.toLowerCase().includes(q) ||
@@ -59,7 +62,7 @@ export default function MachinesPage() {
       );
     }
     return [...byGroup.entries()].sort((a, b) => a[0].localeCompare(b[0], "sv"));
-  }, [data.machines, query, lastUsed]);
+  }, [machines, query, lastUsed]);
 
   if (loading || error) return <Spinner error={error} />;
 
@@ -68,13 +71,13 @@ export default function MachinesPage() {
       <PageHeader
         title="Välj maskin"
         subtitle={
-          data.machines.length
-            ? `${data.machines.length} sparade`
+          machines.length
+            ? `${machines.length} sparade`
             : "Inga maskiner sparade än"
         }
       />
 
-      {data.machines.length === 0 ? (
+      {machines.length === 0 ? (
         <EmptyState
           title="Inga maskiner än"
           body="Skanna QR-koden på maskinerna som har en. Löpband, bänkar och fria vikter lägger du till för hand."
@@ -86,7 +89,7 @@ export default function MachinesPage() {
         />
       ) : (
         <>
-          {data.machines.length > 6 && (
+          {machines.length > 6 && (
             <TextInput
               value={query}
               onChange={(e) => setQuery(e.target.value)}

@@ -117,7 +117,8 @@ export default function LeaderboardPage() {
       {adding && (
         <AddLift
           defaultName={data.profile.name ?? ""}
-          machines={data.machines.map((m) => m.name)}
+          // Samma namn kan finnas på både Nordic Wellness och Wee.
+          machines={[...new Set(data.machines.map((m) => m.name))]}
           onClose={() => setAdding(false)}
           onSaved={async () => {
             setAdding(false);

@@ -13,6 +13,7 @@ import {
   RETIRED_BASELINE,
 } from "./baseline";
 import { databaseName, demoSeed, isDemo } from "./demo";
+import { gymGroup, isSeparateGym, WEE } from "./gyms";
 import type {
   Backup,
   Gym,
@@ -231,13 +232,19 @@ async function seedBaseline(db: IDBPDatabase<NordicDB>): Promise<number> {
    */
   const existing = await db.getAll("machines");
   const keys = new Set(existing.map((m) => m.qrKey));
-  const names = new Set(existing.map((m) => m.name.trim().toLowerCase()));
+  // Namnen jämförs bara mot det vanliga gymmet. En "Chest Press" på Wee ska
+  // inte hindra att Nordic Wellness får sin.
+  const names = new Set(
+    existing
+      .filter((m) => !isSeparateGym(m.gymId))
+      .map((m) => m.name.trim().toLowerCase()),
+  );
 
   // Baslistan behöver ett gym att höra till. Finns inget skapas ett, som går
   // att döpa om till rätt klubb.
-  let gym = alive(await db.getAll("gyms")).sort(
-    (a, b) => a.createdAt - b.createdAt,
-  )[0];
+  let gym = alive(await db.getAll("gyms"))
+    .filter((g) => !isSeparateGym(g.id))
+    .sort((a, b) => a.createdAt - b.createdAt)[0];
   if (!gym) {
     gym = touch({
       id: newId(),
@@ -515,18 +522,20 @@ export async function getGym(id: string): Promise<Gym | undefined> {
 export const DEFAULT_GYM = "Nordic Wellness Garnisonen";
 
 /**
- * Appens enda gym.
+ * Appens vanliga gym.
  *
  * Tidigare kunde man ha flera klubbar, med en gymväljare i varje
  * maskinformulär. Det var ett fält att fylla i vid varje registrering för en
  * valmöjlighet som aldrig användes. Nu finns ett gym, vars namn går att ändra
  * i inställningarna.
+ *
+ * Separata gym som Wee räknas aldrig hit — de har sin egen sida.
  */
 export async function currentGym(): Promise<Gym> {
   const db = await getDb();
-  const existing = alive(await db.getAll("gyms")).sort(
-    (a, b) => a.createdAt - b.createdAt,
-  )[0];
+  const existing = alive(await db.getAll("gyms"))
+    .filter((g) => !isSeparateGym(g.id))
+    .sort((a, b) => a.createdAt - b.createdAt)[0];
   if (existing) return existing;
 
   const gym = touch({
@@ -557,6 +566,28 @@ export async function ensureGym(name: string): Promise<Gym> {
   return gym;
 }
 
+/**
+ * Wee-gymmet, som skapas första gången det behövs.
+ *
+ * Har ett fast id (se gyms.ts), så två enheter som skapar det var för sig får
+ * samma post och synken slår ihop dem i stället för att göra två.
+ */
+export async function weeGym(): Promise<Gym> {
+  const db = await getDb();
+  const existing = await db.get("gyms", WEE.id);
+  if (existing && !existing.deletedAt) return existing;
+  const gym = touch({
+    id: WEE.id,
+    key: WEE.key,
+    name: WEE.name,
+    address: WEE.address,
+    createdAt: existing?.createdAt ?? Date.now(),
+    deletedAt: null,
+  });
+  await db.put("gyms", gym);
+  return gym;
+}
+
 export async function renameGym(id: string, name: string): Promise<void> {
   const db = await getDb();
   const gym = await db.get("gyms", id);
@@ -570,6 +601,23 @@ export async function listMachines(): Promise<Machine[]> {
   const db = await getDb();
   const machines = alive(await db.getAll("machines"));
   return machines.sort((a, b) => a.name.localeCompare(b.name, "sv"));
+}
+
+/**
+ * Alla QR-nycklar som finns eller har funnits, även på borttagna maskiner.
+ *
+ * En borttagen maskin får ett tillägg på nyckeln (#borttagen-…) så att koden
+ * kan registreras igen. Här skalas tillägget bort, så att den gemensamma
+ * maskinparken kan se att maskinen togs bort med avsikt och inte lägga
+ * tillbaka den vid nästa synk.
+ */
+export async function knownQrKeys(): Promise<Set<string>> {
+  const db = await getDb();
+  return new Set(
+    (await db.getAll("machines")).map((m) =>
+      m.qrKey.replace(/#(borttagen|ersatt|rensad)-.*$/, ""),
+    ),
+  );
 }
 
 export async function getMachine(id: string): Promise<Machine | undefined> {
@@ -605,6 +653,28 @@ export async function saveMachine(
   return full;
 }
 
+/**
+ * Tar bort NFC-taggen från alla andra maskiner på samma gym.
+ *
+ * En tagg sitter på en maskin. Kopplas den om till en annan — för att den
+ * flyttats, eller kopplades fel första gången — ska den gamla maskinen släppa
+ * den, annars vet appen inte vilken som ska öppnas.
+ */
+export async function releaseNfcKey(
+  gymId: string,
+  nfcKey: string,
+  keepMachineId: string,
+): Promise<void> {
+  if (!nfcKey) return;
+  const db = await getDb();
+  const holders = alive(await db.getAllFromIndex("machines", "byGym", gymId)).filter(
+    (m) => m.nfcKey === nfcKey && m.id !== keepMachineId,
+  );
+  for (const holder of holders) {
+    await db.put("machines", touch({ ...holder, nfcKey: undefined }));
+  }
+}
+
 export async function deleteMachine(id: string): Promise<void> {
   const db = await getDb();
   const machine = await db.get("machines", id);
@@ -613,7 +683,21 @@ export async function deleteMachine(id: string): Promise<void> {
   const tx = db.transaction(["machines", "sets"], "readwrite");
   await Promise.all([
     machine
-      ? tx.objectStore("machines").put({ ...machine, deletedAt: now, updatedAt: now })
+      ? tx.objectStore("machines").put({
+          ...machine,
+          /*
+           * Nyckeln frigörs. Gravstenen ligger kvar i det unika indexet, och
+           * med sin gamla nyckel skulle den hindra att samma QR-kod
+           * registreras igen — formuläret svarade "redan kopplad till en
+           * annan maskin" om en maskin som inte längre syns någonstans.
+           */
+          qrKey: /#(borttagen|ersatt|rensad)-/.test(machine.qrKey)
+            ? machine.qrKey
+            : `${machine.qrKey}#borttagen-${machine.id}`,
+          nfcKey: undefined,
+          deletedAt: now,
+          updatedAt: now,
+        })
       : undefined,
     ...sets.map((s) =>
       tx.objectStore("sets").put({ ...s, deletedAt: now, updatedAt: now }),
@@ -695,7 +779,13 @@ const MAX_SESSION_MS = 6 * 60 * 60 * 1000;
 export async function ensureActiveSession(gymId: string): Promise<Session> {
   const active = await getActiveSession();
   if (active) {
-    if (Date.now() - active.startedAt < MAX_SESSION_MS) return active;
+    /*
+     * Ett pass hör till ett gym. Loggar man på Wee medan ett pass på Nordic
+     * Wellness står öppet har man bytt gym, inte fortsatt samma pass — det
+     * gamla avslutas och ett nytt startas på Wee.
+     */
+    const sameGym = gymGroup(active.gymId) === gymGroup(gymId);
+    if (sameGym && Date.now() - active.startedAt < MAX_SESSION_MS) return active;
     await endSession(active.id);
   }
   return startSession(gymId);
@@ -1016,6 +1106,9 @@ async function freeQrKey(
   const sameName = alive(await db.getAll("machines")).filter(
     (m) =>
       m.id !== incoming.id &&
+      // Bara inom samma gym. Wee och Nordic Wellness har gärna maskiner med
+      // samma namn, och de är inte dubbletter av varandra.
+      gymGroup(m.gymId) === gymGroup(incoming.gymId) &&
       m.name.trim().toLowerCase() === incoming.name?.trim().toLowerCase(),
   );
   for (const other of sameName) {

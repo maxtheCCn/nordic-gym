@@ -27,6 +27,7 @@ import {
   renameGym,
   saveProfile,
 } from "@/lib/db";
+import { inMainGym, isSeparateGym } from "@/lib/gyms";
 import { useData } from "@/lib/useData";
 import { GOALS, type Goal } from "@/lib/types";
 
@@ -51,7 +52,8 @@ export default function SettingsPage() {
     setName(data.profile.name ?? "");
     setAge(data.profile.age ? String(data.profile.age) : "");
     setBodyWeight(data.profile.bodyWeight ? String(data.profile.bodyWeight) : "");
-    setGymName(data.gyms[0]?.name ?? "");
+    // Det vanliga gymmet — inte Wee, som annars kan hamna först i bokstavsordning.
+    setGymName(data.gyms.find((g) => !isSeparateGym(g.id))?.name ?? "");
     setHydrated(true);
   }, [loading, data.profile, hydrated]);
 
@@ -135,6 +137,9 @@ export default function SettingsPage() {
   }
 
   if (loading || error) return <Spinner error={error} />;
+
+  // Wee:s maskiner sköts på Wee-sidan.
+  const mainMachines = data.machines.filter(inMainGym);
 
   return (
     <div className="pb-6">
@@ -272,15 +277,15 @@ export default function SettingsPage() {
       </div>
 
       {/* ---------------------------------------------------------- maskiner */}
-      <SectionTitle>Maskiner ({data.machines.length})</SectionTitle>
-      {data.machines.length === 0 ? (
+      <SectionTitle>Maskiner ({mainMachines.length})</SectionTitle>
+      {mainMachines.length === 0 ? (
         <p className="card px-4 py-3 text-sm text-muted">
           Inga maskiner sparade. Gör din Nordic Wellness-runda och skanna
           QR-koderna på maskinerna du använder.
         </p>
       ) : (
         <ul className="card divide-y divide-line">
-          {data.machines.map((m) => (
+          {mainMachines.map((m) => (
             <li key={m.id}>
               <Link
                 href={`/machine/edit?id=${m.id}`}

@@ -13,8 +13,19 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui";
-import { deleteMachine, saveMachine } from "@/lib/db";
+import { TagPicker } from "@/components/TagPicker";
+import { deleteMachine, releaseNfcKey, saveMachine } from "@/lib/db";
+import { WEE_GYM_ID } from "@/lib/gyms";
 import { useData } from "@/lib/useData";
+import {
+  hasQr,
+  tagModeOf,
+  usesNfc,
+  usesQr,
+  weeManualKey,
+  weeQrKey,
+  type TagMode,
+} from "@/lib/wee";
 import {
   MACHINE_TYPE_LABELS,
   MUSCLE_GROUPS,
@@ -60,6 +71,11 @@ function EditMachineForm() {
   const [note, setNote] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [ready, setReady] = useState(false);
+  const [tagMode, setTagMode] = useState<TagMode>("none");
+  const [weeQr, setWeeQr] = useState("");
+  const [nfcKey, setNfcKey] = useState("");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const onWee = machine?.gymId === WEE_GYM_ID;
 
   useEffect(() => {
     if (!machine || ready) return;
@@ -71,6 +87,9 @@ function EditMachineForm() {
     setWeightStep(machine.weightStep);
     setTargetSets(machine.targetSets ?? 3);
     setNote(machine.note ?? "");
+    setTagMode(tagModeOf(machine));
+    setWeeQr(machine.qrRaw);
+    setNfcKey(machine.nfcKey ?? "");
     setReady(true);
   }, [machine, data.gyms, ready]);
 
@@ -85,20 +104,57 @@ function EditMachineForm() {
 
   const setCount = data.sets.filter((s) => s.machineId === machine.id).length;
 
+  /**
+   * QR- och NFC-nycklarna för en Wee-maskin efter ändringen.
+   *
+   * Tas QR-koden bort får maskinen en egen nyckel utan kod, så att den gamla
+   * koden går att koppla till en annan maskin.
+   */
+  function weeKeys(current: NonNullable<typeof machine>) {
+    const qr = usesQr(tagMode);
+    const qrKey = qr
+      ? weeQrKey(weeQr)
+      : hasQr(current)
+        ? weeManualKey()
+        : current.qrKey;
+    return {
+      qrKey,
+      qrRaw: qr ? weeQr.trim() : "",
+      nfcKey: usesNfc(tagMode) && nfcKey ? nfcKey : undefined,
+    };
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!machine) return;
-    await saveMachine({
-      ...machine,
-      name: name.trim(),
-      muscleGroup,
-      type,
-      metrics,
-      plateOptions: [...plates].sort((a, b) => a - b),
-      weightStep,
-      targetSets,
-      note: note.trim() || undefined,
-    });
+    if (onWee && usesQr(tagMode) && !weeQr.trim()) {
+      setSaveError("Skanna maskinens QR-kod först, eller välj ett annat läge.");
+      return;
+    }
+    setSaveError(null);
+    const tags = onWee ? weeKeys(machine) : null;
+    try {
+      await saveMachine({
+        ...machine,
+        ...(tags ?? {}),
+        name: name.trim(),
+        muscleGroup,
+        type,
+        metrics,
+        plateOptions: [...plates].sort((a, b) => a - b),
+        weightStep,
+        targetSets,
+        note: note.trim() || undefined,
+      });
+    } catch (e) {
+      setSaveError(
+        e instanceof Error && e.name === "ConstraintError"
+          ? "Den här QR-koden är redan kopplad till en annan maskin på Wee."
+          : "Kunde inte spara ändringarna. Försök igen.",
+      );
+      return;
+    }
+    if (tags?.nfcKey) await releaseNfcKey(machine.gymId, tags.nfcKey, machine.id);
     router.replace(`/machine?id=${machine.id}`);
   }
 
@@ -232,6 +288,26 @@ function EditMachineForm() {
         </Field>
       </div>
 
+      {onWee && (
+        <>
+          <SectionTitle>Så känns maskinen igen</SectionTitle>
+          <TagPicker
+            mode={tagMode}
+            onMode={setTagMode}
+            qrRaw={weeQr}
+            onQrRaw={setWeeQr}
+            nfcKey={nfcKey}
+            onNfcKey={setNfcKey}
+          />
+        </>
+      )}
+
+      {saveError && (
+        <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-3 text-sm text-red-400">
+          {saveError}
+        </p>
+      )}
+
       <Button type="submit" size="lg" className="mt-6 w-full">
         Spara ändringar
       </Button>
@@ -249,7 +325,7 @@ function EditMachineForm() {
               className="flex-1"
               onClick={async () => {
                 await deleteMachine(machine.id);
-                router.replace("/settings");
+                router.replace(onWee ? "/wee" : "/settings");
               }}
             >
               Ja, ta bort

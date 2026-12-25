@@ -6,7 +6,9 @@ import { Scanner } from "@/components/Scanner";
 import { Button, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { adoptFromCatalog } from "@/lib/catalog";
 import { findMachineByQr, listMachines, normalizeQr } from "@/lib/db";
+import { inMainGym } from "@/lib/gyms";
 import type { Machine } from "@/lib/types";
+import { findWeeMachineByQr } from "@/lib/wee";
 
 export default function ScanPage() {
   return (
@@ -24,6 +26,10 @@ function ScanFlow() {
 
   const [busy, setBusy] = useState(false);
   const [mismatch, setMismatch] = useState<Machine | null>(null);
+  /** Koden är okänd här men hör till en maskin på Wee. */
+  const [weeMatch, setWeeMatch] = useState<{ machine: Machine; raw: string } | null>(
+    null,
+  );
 
   const openMachine = useCallback(
     (id: string) => router.replace(`/machine?id=${id}`),
@@ -50,6 +56,18 @@ function ScanFlow() {
       }
 
       if (!machine) {
+        /*
+         * Skannern här är det vanliga gymmets. Står man på Wee och råkade
+         * öppna den ska koden inte registreras som en ny Nordic
+         * Wellness-maskin utan fråga först.
+         */
+        const onWee = await findWeeMachineByQr(raw);
+        if (onWee) {
+          setWeeMatch({ machine: onWee, raw });
+          setBusy(false);
+          return;
+        }
+
         // Okänd kod. Väntar passet på en viss maskin följer namnet med, så
         // att registreringen blir ett steg i stället för ett sidospår.
         const name = expect ? `&name=${encodeURIComponent(expect)}` : "";
@@ -84,12 +102,42 @@ function ScanFlow() {
       router.push("/machines");
       return;
     }
-    const machines = await listMachines();
+    const machines = (await listMachines()).filter(inMainGym);
     const found = machines.find(
       (m) => m.name.trim().toLowerCase() === expect.trim().toLowerCase(),
     );
     if (found) openMachine(found.id);
     else router.replace(`/machine/new?name=${encodeURIComponent(expect)}`);
+  }
+
+  if (weeMatch) {
+    return (
+      <div>
+        <PageHeader title="Maskin på Wee" />
+        <div className="card px-4 py-4">
+          <p className="text-sm text-muted">Koden hör till</p>
+          <p className="text-xl font-bold">{weeMatch.machine.name}</p>
+          <p className="mt-1 text-sm text-muted">på Wee, inte på det här gymmet.</p>
+        </div>
+        <div className="mt-4 space-y-2">
+          <Button className="w-full" onClick={() => openMachine(weeMatch.machine.id)}>
+            Logga på Wee
+          </Button>
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={() =>
+              router.replace(`/machine/new?qr=${encodeURIComponent(weeMatch.raw)}`)
+            }
+          >
+            Registrera som ny maskin här
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={() => setWeeMatch(null)}>
+            Skanna om
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   if (mismatch) {

@@ -74,11 +74,23 @@ export interface Gym extends Synced {
   id: string;
   name: string;
   createdAt: number;
+  /**
+   * Satt på gym som har en egen sida och hålls isär från appens vanliga gym,
+   * t.ex. "wee". Odefinierat på det vanliga gymmet.
+   */
+  key?: string;
+  address?: string;
 }
 
 export interface Machine extends Synced {
   id: string;
-  /** Normaliserad QR-sträng. Unikt index — det är så maskinen känns igen. */
+  /**
+   * Normaliserad QR-sträng. Unikt index — det är så maskinen känns igen.
+   *
+   * På ett separat gym får nyckeln gymmets prefix ("wee|…"). Samma
+   * maskinmodell har samma QR-kod på alla gym, och utan prefixet skulle
+   * Wee:s Chest Press öppna Nordic Wellness Chest Press.
+   */
   qrKey: string;
   /** Rå QR-data precis som den skannades, sparas för felsökning. */
   qrRaw: string;
@@ -105,6 +117,12 @@ export interface Machine extends Synced {
    * som tränar där.
    */
   imagePath?: string;
+  /**
+   * NFC-taggen på maskinen, om den har en. Antingen id:t i taggens länk till
+   * appen (".../wee/t/?k=<id>") eller, när taggen lästs direkt på Android,
+   * "uid:<serienummer>".
+   */
+  nfcKey?: string;
   createdAt: number;
 }
 

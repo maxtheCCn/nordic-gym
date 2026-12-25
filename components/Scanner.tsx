@@ -289,23 +289,32 @@ export function Scanner({ onResult }: { onResult: (raw: string) => void }) {
       )}
 
       {showManual ? (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (manual.trim()) onResult(manual.trim());
-          }}
-        >
+        /*
+         * Inget <form> här: skannern används också inne i maskinformuläret på
+         * Wee, och ett formulär i ett formulär är ogiltigt — inskickningen
+         * bubblade upp och sparade maskinen innan den var ifylld.
+         */
+        <div className="space-y-2">
           <TextInput
             value={manual}
             onChange={(e) => setManual(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              if (manual.trim()) onResult(manual.trim());
+            }}
+            enterKeyHint="go"
             placeholder="Klistra in QR-länken"
             autoComplete="off"
           />
-          <Button type="submit" className="w-full" disabled={!manual.trim()}>
+          <Button
+            className="w-full"
+            disabled={!manual.trim()}
+            onClick={() => onResult(manual.trim())}
+          >
             Använd länken
           </Button>
-        </form>
+        </div>
       ) : (
         <Button
           variant="ghost"

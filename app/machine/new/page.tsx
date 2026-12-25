@@ -13,8 +13,24 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui";
-import { currentGym, newId, normalizeQr, saveMachine } from "@/lib/db";
+import { TagPicker } from "@/components/TagPicker";
+import {
+  currentGym,
+  newId,
+  normalizeQr,
+  releaseNfcKey,
+  saveMachine,
+  weeGym,
+} from "@/lib/db";
+import { WEE } from "@/lib/gyms";
 import { useData } from "@/lib/useData";
+import {
+  usesNfc,
+  usesQr,
+  weeManualKey,
+  weeQrKey,
+  type TagMode,
+} from "@/lib/wee";
 import {
   DEFAULT_METRICS,
   MACHINE_TYPE_LABELS,
@@ -54,7 +70,19 @@ function NewMachineForm() {
    * hitta den — låt inte användaren gissa sig till det.
    */
   const suggestedName = params.get("name") ?? "";
+  /*
+   * Maskinen hör till Wee. Då kan den kännas igen på QR-kod, NFC-tagg, båda
+   * eller ingetdera, och sparas på Wee i stället för på det vanliga gymmet.
+   */
+  const forWee = params.get("gym") === WEE.key;
+  const nfcParam = params.get("nfc") ?? "";
   const { data, loading, error: dataError } = useData();
+
+  const [tagMode, setTagMode] = useState<TagMode>(
+    qrRaw && nfcParam ? "both" : qrRaw ? "qr" : nfcParam ? "nfc" : "none",
+  );
+  const [weeQr, setWeeQr] = useState(qrRaw);
+  const [nfcKey, setNfcKey] = useState(nfcParam);
 
   const [name, setName] = useState(suggestedName);
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>("Bröst");
@@ -84,9 +112,35 @@ function NewMachineForm() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    if (forWee && usesQr(tagMode) && !weeQr.trim()) {
+      setError("Skanna maskinens QR-kod först, eller välj ett annat läge.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
+      if (forWee) {
+        const gym = await weeGym();
+        const tag = usesNfc(tagMode) ? nfcKey : "";
+        const machine = await saveMachine({
+          qrKey: usesQr(tagMode) ? weeQrKey(weeQr) : weeManualKey(),
+          qrRaw: usesQr(tagMode) ? weeQr.trim() : "",
+          nfcKey: tag || undefined,
+          gymId: gym.id,
+          name: name.trim(),
+          muscleGroup,
+          type,
+          metrics,
+          plateOptions: [...plates].sort((a, b) => a - b),
+          weightStep,
+          targetSets,
+          note: note.trim() || undefined,
+        });
+        await releaseNfcKey(gym.id, tag, machine.id);
+        router.replace(`/machine?id=${machine.id}`);
+        return;
+      }
+
       const gym = await currentGym();
       const machine = await saveMachine({
         /*
@@ -112,7 +166,9 @@ function NewMachineForm() {
       setSaving(false);
       setError(
         e instanceof Error && e.name === "ConstraintError"
-          ? "Den här QR-koden är redan kopplad till en annan maskin."
+          ? forWee
+            ? "Den här QR-koden är redan kopplad till en annan maskin på Wee."
+            : "Den här QR-koden är redan kopplad till en annan maskin."
           : "Kunde inte spara maskinen. Försök igen.",
       );
     }
@@ -123,9 +179,11 @@ function NewMachineForm() {
   return (
     <form onSubmit={handleSave} className="pb-6">
       <PageHeader
-        title="Ny maskin"
+        title={forWee ? "Ny maskin på Wee" : "Ny maskin"}
         subtitle={
-          suggestedName
+          forWee
+            ? `${WEE.address}. Fyll i maskinen en gång så känns den igen sedan.`
+            : suggestedName
             ? `Från ditt pass. Kontrollera att namnet stämmer med maskinen.`
             : qrRaw
               ? "Koden är okänd — fyll i maskinen en gång så känns den igen sedan"
@@ -265,7 +323,21 @@ function NewMachineForm() {
         </Field>
       </div>
 
-      {qrRaw && (
+      {forWee && (
+        <>
+          <SectionTitle>Så känns maskinen igen</SectionTitle>
+          <TagPicker
+            mode={tagMode}
+            onMode={setTagMode}
+            qrRaw={weeQr}
+            onQrRaw={setWeeQr}
+            nfcKey={nfcKey}
+            onNfcKey={setNfcKey}
+          />
+        </>
+      )}
+
+      {qrRaw && !forWee && (
         <p className="mt-5 break-all rounded-xl border border-line bg-surface px-3.5 py-3 text-xs text-muted">
           <span className="font-semibold text-white">QR-kod:</span> {qrRaw}
         </p>

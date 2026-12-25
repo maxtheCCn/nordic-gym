@@ -41,6 +41,39 @@ seten räknas ut åt dig.
 **Rapporten.** Under Statistik eller Inställningar finns *Skapa
 träningsrapport*. Välj period, kopiera texten, klistra in hos din AI.
 
+## Wee i Sigtuna (bara admin)
+
+Under **/wee** finns en egen del för gymmet Wee på Storagatan i Sigtuna. Den
+syns bara för den som står i `admins`-tabellen i Supabase (svaret sparas i
+telefonen, så sidan går att öppna utan täckning). Kortet ligger på startsidan.
+
+Wee:s maskiner hålls helt isär från det vanliga gymmet:
+
+- Skannern på startsidan letar bara bland Nordic Wellness-maskinerna, och
+  Wee-skannern bara bland Wee:s. Samma maskinmodell har samma QR-kod på båda
+  gymmen, så Wee:s QR-nycklar får prefixet `wee|`.
+- Välj maskin, inställningarnas maskinlista och passplanerna visar bara det
+  vanliga gymmet.
+- Wee:s maskiner publiceras aldrig i den gemensamma maskinparken.
+- Ett pass hör till ett gym. Loggar du på Wee medan ett Nordic-pass står öppet
+  avslutas det och ett nytt startas på Wee. Historik och statistik visar båda,
+  märkta med gymmet.
+
+En Wee-maskin känns igen på **QR-kod, NFC-tagg, båda eller ingetdera**. Utan
+tagg hittas den i listan på Wee-sidan.
+
+**NFC på iPhone.** En webbsida kan inte läsa NFC på iPhone, så varje NFC-maskin
+får en länk (`/wee/t/?k=<id>`) som öppnar den. Länken kopplas till taggen på
+ett av två sätt:
+
+- Går taggen att skriva till: skriv länken till den med appen NFC Tools.
+- Är taggen gymmets och låst: Genvägar → Automatisering → NFC → skanna
+  taggen → Öppna URL:er med länken.
+
+Länken öppnas i Safari, som har egen lagring skild från hemskärmsappen. Logga
+in i Safari en gång så synkas passen. På Android (Chrome) läser Wee-skannern
+taggen direkt.
+
 ## Var sparas datan?
 
 Lokalt i webbläsarens IndexedDB. Inget konto, ingen server, ingen kostnad —

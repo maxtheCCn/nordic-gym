@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { deletePlan, importPlans, listPlans } from "@/lib/db";
 import { formatNumber } from "@/lib/format";
+import { inMainGym } from "@/lib/gyms";
 import { useData } from "@/lib/useData";
 import type { Plan, PlanExercise } from "@/lib/types";
 
@@ -51,7 +52,11 @@ export default function PlanPage() {
 
   const machineByName = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of data.machines) map.set(m.name.trim().toLowerCase(), m.id);
+    // Passen skrivs för det vanliga gymmet. En maskin med samma namn på Wee
+    // ska inte ta över raden.
+    for (const m of data.machines) {
+      if (inMainGym(m)) map.set(m.name.trim().toLowerCase(), m.id);
+    }
     return map;
   }, [data.machines]);
 

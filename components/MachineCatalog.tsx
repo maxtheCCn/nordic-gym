@@ -10,6 +10,7 @@ import {
   type SharedMachine,
 } from "@/lib/catalog";
 import { listMachines } from "@/lib/db";
+import { inMainGym } from "@/lib/gyms";
 import { shrinkImage } from "./Avatar";
 import { Button, TextInput } from "./ui";
 
@@ -48,9 +49,10 @@ export function MachineCatalog({ admin }: { admin: boolean | null }) {
     setError(null);
     try {
       // Bara maskiner med riktig QR-kod. Fria vikter och egna tillägg utan kod
-      // är personliga och hör inte hemma i den gemensamma parken.
+      // är personliga och hör inte hemma i den gemensamma parken — och inte
+      // heller Wee:s maskiner, som bara är för admin.
       const mine = (await listMachines()).filter(
-        (m) => m.qrRaw && !m.qrKey.startsWith("manuell:"),
+        (m) => inMainGym(m) && m.qrRaw && !m.qrKey.startsWith("manuell:"),
       );
       if (mine.length === 0) {
         setError("Du har inga skannade maskiner att publicera än.");

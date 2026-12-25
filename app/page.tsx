@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { TrainingCalendar } from "@/components/TrainingCalendar";
 import { Spinner } from "@/components/ui";
+import { useAdmin } from "@/lib/admin";
 import { endSession } from "@/lib/db";
+import { inMainGym, WEE } from "@/lib/gyms";
 import { formatClock, formatDuration } from "@/lib/format";
 import { useData, useTicker } from "@/lib/useData";
 
@@ -17,7 +19,10 @@ import { useData, useTicker } from "@/lib/useData";
  */
 export default function HomePage() {
   const { data, loading, error, reload } = useData();
-  const { activeSession, machines, sets, sessions, gyms } = data;
+  const { activeSession, sets, sessions, gyms } = data;
+  const admin = useAdmin();
+  // Räknar bara det vanliga gymmets maskiner — Wee har sin egen sida.
+  const machines = useMemo(() => data.machines.filter(inMainGym), [data.machines]);
 
   // Passtimern ska räkna upp i realtid medan man tränar.
   useTicker(Boolean(activeSession));
@@ -121,8 +126,29 @@ export default function HomePage() {
         )}
       </div>
 
+      {/* Wee i Sigtuna har egna maskiner och syns bara för admin. */}
+      {admin && (
+        <Link
+          href="/wee"
+          className="card mt-5 flex items-center justify-between gap-3 px-4 py-4 active:bg-surface-2"
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold uppercase tracking-widest text-brand">
+              Admin
+            </span>
+            <span className="mt-0.5 block text-lg font-bold leading-tight">
+              {WEE.name}
+            </span>
+            <span className="block text-sm text-muted">{WEE.address}</span>
+          </span>
+          <span className="shrink-0 text-xl text-muted" aria-hidden="true">
+            ›
+          </span>
+        </Link>
+      )}
+
       {/* Två jämnstora genvägar, utanför själva träningsresan. */}
-      <div className="mt-5 grid grid-cols-2 gap-2">
+      <div className={`${admin ? "mt-2" : "mt-5"} grid grid-cols-2 gap-2`}>
         <Link
           href="/supplements"
           className="card flex flex-col items-center gap-1.5 px-3 py-4 font-semibold active:bg-surface-2"
